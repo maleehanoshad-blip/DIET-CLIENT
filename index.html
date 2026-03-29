@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>🥗 Diet Client Manager</title>
+
+<style>
+  body { font-family: 'Segoe UI', sans-serif; background:#eef2f7; padding:20px; }
+  h2 { text-align:center; }
+
+  .container {
+    max-width:1100px;
+    margin:auto;
+    background:white;
+    padding:25px;
+    border-radius:15px;
+    box-shadow:0 5px 15px rgba(0,0,0,0.1);
+  }
+
+  .stats {
+    display:flex;
+    gap:20px;
+    margin-bottom:20px;
+    flex-wrap:wrap;
+  }
+
+  .card {
+    flex:1;
+    min-width:150px;
+    padding:15px;
+    border-radius:10px;
+    background:#f1f1f1;
+  }
+
+  .form {
+    display:grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap:10px;
+    margin-bottom:20px;
+  }
+
+  input, select, button {
+    padding:10px;
+    border-radius:8px;
+    border:1px solid #ccc;
+  }
+
+  button {
+    background:#4CAF50;
+    color:white;
+    border:none;
+    cursor:pointer;
+  }
+
+  table {
+    width:100%;
+    border-collapse: collapse;
+    margin-top:10px;
+  }
+
+  th {
+    background:#4CAF50;
+    color:white;
+    padding:10px;
+  }
+
+  td {
+    padding:10px;
+    border-bottom:1px solid #ddd;
+  }
+
+  .due { color:red; font-weight:bold; }
+
+  .actions button {
+    margin:2px;
+    padding:5px 8px;
+    border-radius:5px;
+    font-size:12px;
+  }
+
+  .delete { background:#e74c3c; }
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <h2>🥗 Diet Client detail</h2>
+
+  <!-- STATS -->
+  <div class="stats">
+    <div class="card">
+      <strong>Total Clients:</strong><br>
+      <span id="totalClients">0</span>
+    </div>
+
+    <div class="card">
+      <strong>Total Amount:</strong><br>
+      <span id="totalAmount">0 PKR</span>
+    </div>
+  </div>
+
+  <!-- FORM -->
+  <div class="form">
+    <input type="text" id="name" placeholder="Client Name">
+    <input type="date" id="date">
+    <input type="number" id="amount" placeholder="Amount">
+    <input type="text" id="health" placeholder="Health Issue (optional)">
+
+    <select id="type">
+      <option value="personal">Personal</option>
+      <option value="group">Group</option>
+    </select>
+
+    <button onclick="addClient()">Add Client</button>
+  </div>
+
+  <!-- TABLES -->
+  <h3>Personal Clients</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th><th>Date</th><th>Amount</th><th>Health</th><th>Status</th><th>Action</th>
+      </tr>
+    </thead>
+    <tbody id="personalList"></tbody>
+  </table>
+
+  <h3>Group Clients</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th><th>Date</th><th>Amount</th><th>Health</th><th>Status</th><th>Action</th>
+      </tr>
+    </thead>
+    <tbody id="groupList"></tbody>
+  </table>
+
+</div>
+
+<script>
+let clients = JSON.parse(localStorage.getItem('clients')) || [];
+
+// inputs
+const nameInput = document.getElementById('name');
+const dateInput = document.getElementById('date');
+const amountInput = document.getElementById('amount');
+const healthInput = document.getElementById('health');
+const typeInput = document.getElementById('type');
+
+function addClient(){
+  let name = nameInput.value.trim();
+  let date = dateInput.value;
+  let amount = amountInput.value;
+  let health = healthInput.value;
+  let type = typeInput.value;
+
+  if(!name || !date || !amount){
+    alert('Please fill required fields');
+    return;
+  }
+
+  clients.push({
+    name,
+    date,
+    amount,
+    health,
+    type,
+    paidDate:null
+  });
+
+  localStorage.setItem('clients', JSON.stringify(clients));
+
+  // clear form
+  nameInput.value='';
+  dateInput.value='';
+  amountInput.value='';
+  healthInput.value='';
+
+  display();
+}
+
+function deleteClient(i){
+  if(confirm('Delete this client?')){
+    clients.splice(i,1);
+    localStorage.setItem('clients', JSON.stringify(clients));
+    display();
+  }
+}
+
+function markPaid(i){
+  clients[i].paidDate = new Date().toISOString().split('T')[0];
+  localStorage.setItem('clients', JSON.stringify(clients));
+  display();
+}
+
+function getStatus(c){
+  let today = new Date();
+
+  if(c.paidDate){
+    let nextDue = new Date(c.paidDate);
+    nextDue.setMonth(nextDue.getMonth()+1);
+
+    if(today >= nextDue){
+      return {text:'Due', cls:'due'};
+    }
+    return {text:'Paid', cls:''};
+  }
+
+  let dueDate = new Date(c.date);
+  dueDate.setMonth(dueDate.getMonth()+1);
+
+  if(today >= dueDate){
+    return {text:'Due', cls:'due'};
+  }
+
+  return {text:'Paid', cls:''};
+}
+
+function display(){
+  let personalList = document.getElementById('personalList');
+  let groupList = document.getElementById('groupList');
+
+  personalList.innerHTML='';
+  groupList.innerHTML='';
+
+  let totalClients = clients.length;
+  let totalAmount = 0;
+
+  clients.forEach((c,i)=>{
+    totalAmount += Number(c.amount) || 0;
+
+    let s = getStatus(c);
+
+    let row = `
+      <tr>
+        <td>${c.name}</td>
+        <td>${c.date}</td>
+        <td>${c.amount}</td>
+        <td>${c.health || '-'}</td>
+        <td class="${s.cls}">${s.text}</td>
+        <td class="actions">
+          <button onclick="markPaid(${i})">Paid</button>
+          <button class="delete" onclick="deleteClient(${i})">Delete</button>
+        </td>
+      </tr>
+    `;
+
+    if(c.type === 'personal') personalList.innerHTML += row;
+    else groupList.innerHTML += row;
+  });
+
+  document.getElementById('totalClients').innerText = totalClients + " Clients";
+  document.getElementById('totalAmount').innerText = totalAmount + " PKR";
+}
+
+display();
+</script>
+
+</body>
+</html>
